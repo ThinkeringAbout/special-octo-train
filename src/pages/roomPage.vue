@@ -5,11 +5,14 @@ import { PokerCard } from '@/components/ui/poker-card';
 import { PlayerLoginModal } from '@/components/playerLoginModal';
 import { computed, ref, type Ref } from 'vue';
 import { useRoomStore } from '@/state/useRoomStore';
+import { useSocketStore } from '@/state/useSocketStore';
+import { useUserStore } from '@/state/useUserStore';
 import { storeToRefs } from 'pinia';
 
 const roomStore = useRoomStore();
 const { roomPlayers, roomState } = storeToRefs(roomStore);
-const { changeRoomState } = roomStore;
+const { setActiveUserCardValue } = useUserStore();
+const { changeRoomState } = useSocketStore();
 const chosenCardIndex: Ref<number | undefined> = ref(undefined);
 
 const slotPositions: Record<number, string> = {
@@ -27,11 +30,13 @@ const getPositionByIndex = (index: number) => {
   return slotPositions[index]
 }
 
-const choseCardByIndex = (index: number) => {
+const choseCardByIndex = (index: number, value: string) => {
   if (index === chosenCardIndex.value) {
     chosenCardIndex.value = undefined;
+    setActiveUserCardValue('')
   } else {
     chosenCardIndex.value = index;
+    setActiveUserCardValue(value);
   }
 }
 
@@ -40,6 +45,10 @@ const revealClick = () => {
 }
 
 const buttonText = computed(() => {
+  if (!roomState.value.currentState) {
+    return 'Показать'
+  }
+
   return {
     'voting': 'Показать',
     'voted': 'Голосовать'
@@ -66,13 +75,13 @@ const buttonText = computed(() => {
       </div>
     </div>
   </div>
-  <div class="flex gap-2 absolute bottom-8 w-full items-center justify-center">
+  <div v-if="roomState.activePreset" class="flex gap-2 absolute bottom-8 w-full items-center justify-center">
     <PokerCard 
       v-for="(card, index) in roomState.activePreset.value"
       :value="card"
       :key="index"
       :is-active="index === chosenCardIndex"
-      @click="choseCardByIndex(index)"
+      @click="choseCardByIndex(index, card)"
     />
   </div>
   <PlayerLoginModal />

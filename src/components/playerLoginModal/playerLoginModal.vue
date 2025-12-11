@@ -11,15 +11,15 @@ import {
 import Button from '@/components/ui/button/Button.vue';
 import Input from '@/components/ui/input/Input.vue';
 import { useUserStore } from '@/state/useUserStore';
-import { useRoomStore } from '@/state/useRoomStore';
 import { storeToRefs } from 'pinia';
+import { useSocketStore } from '@/state/useSocketStore';
 
 const isOpen = ref(false);
 const playerName: Ref<string> = ref('');
 const userStore = useUserStore();
 const { activeUser } = storeToRefs(userStore);
 const { createUser } = userStore;
-const { addPlayerToRoom } = useRoomStore();
+const { addPlayerToRoom } = useSocketStore();
 
 const onOpenChange = (state: boolean) => {
   isOpen.value = state;

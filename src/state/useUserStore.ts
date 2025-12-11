@@ -1,29 +1,35 @@
 import { type Ref, ref, useId } from "vue";
 import { defineStore } from "pinia";
-import { useRoomStore } from "./useRoomStore";
+import { useSocketStore } from "./useSocketStore";
 
 export type Player = {
   id: string,
   name: string,
   value: string,
+  socketId?: string,
 }
 
 const NAME_KEY = 'saved-player-name';
 
 export const useUserStore = defineStore('user', () => {
-  const { addPlayerToRoom } = useRoomStore();
+  const { addPlayerToRoom } = useSocketStore();
   const activeUser: Ref<Player | undefined> = ref(undefined)
+  const activeUserCardValue = ref('');
 
   const lsUser = localStorage.getItem(NAME_KEY)
 
   if (lsUser) {
     activeUser.value = JSON.parse(lsUser);
-    addPlayerToRoom(JSON.parse(lsUser));
+    addPlayerToRoom(JSON.parse(lsUser))
   }
 
   const setActiveUser = (user: Player) => {
     activeUser.value = user;
     localStorage.setItem(NAME_KEY, JSON.stringify(activeUser.value));
+  }
+
+  const setActiveUserCardValue = (value: string) => {
+    activeUserCardValue.value = value;
   }
 
   const createUser = (playerName: string) => {
@@ -40,7 +46,9 @@ export const useUserStore = defineStore('user', () => {
 
   return {
     activeUser,
+    activeUserCardValue,
     setActiveUser,
+    setActiveUserCardValue,
     createUser,
   }
 })
