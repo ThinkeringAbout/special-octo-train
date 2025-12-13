@@ -8,12 +8,16 @@ import { useRoomStore } from '@/state/useRoomStore';
 import { useSocketStore } from '@/state/useSocketStore';
 import { useUserStore } from '@/state/useUserStore';
 import { storeToRefs } from 'pinia';
+import { useRoute } from 'vue-router';
 
 const roomStore = useRoomStore();
+const socketStore = useSocketStore();
+const { params } = useRoute();
 const { roomPlayers, roomState } = storeToRefs(roomStore);
 const { setActiveUserCardValue } = useUserStore();
-const { changeRoomState } = useSocketStore();
 const chosenCardIndex: Ref<number | undefined> = ref(undefined);
+
+socketStore.connectToChannel(params.id as string);
 
 const slotPositions: Record<number, string> = {
   0: 'col-start-3 row-start-5',
@@ -41,7 +45,7 @@ const choseCardByIndex = (index: number, value: string) => {
 }
 
 const revealClick = () => {
-  changeRoomState();
+  // changeRoomState();
 }
 
 const buttonText = computed(() => {

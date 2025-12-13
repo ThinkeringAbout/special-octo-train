@@ -14,6 +14,8 @@ defmodule Backend.Application do
       # Start a worker by calling: Backend.Worker.start_link(arg)
       # {Backend.Worker, arg},
       # Start to serve requests, typically the last entry
+      Backend.Rooms.Registry,
+      Backend.Rooms.Supervisor,
       BackendWeb.Endpoint
     ]
 

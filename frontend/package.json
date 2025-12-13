@@ -14,6 +14,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-vue-next": "^0.559.0",
+    "phoenix": "^1.8.3",
     "pinia": "^3.0.4",
     "reka-ui": "^2.6.1",
     "socket.io-client": "^4.8.1",

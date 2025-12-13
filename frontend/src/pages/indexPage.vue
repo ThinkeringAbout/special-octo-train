@@ -19,8 +19,36 @@ const { allPresets } = usePresets();
 
 const chosenPreset: Ref<Preset | undefined> = ref(undefined);
 
-onMounted(() => {
+onMounted(async () => {
   chosenPreset.value = { ...allPresets.value?.[0] as Preset };
+
+  // const data = {
+  //   name: 'Room 1',
+  //   preset: [1,2,3,4],
+  // }
+  // const res = await fetch('http://localhost:4000/api/rooms', {
+  //   method: 'POST',
+  //   headers: {
+  //     'Content-Type': 'application/json',
+  //   },
+  //   body: JSON.stringify(data),
+  // })
+
+  // const resData = await res.json();
+
+  // console.log('resData is ', resData)
+
+  // const socket = new Socket('http://localhost:4000/socket');
+  // socket.connect();
+  // const channel = socket.channel('room:123');
+  // channel.join();
+
+  // channel.push('ping', {name: 'DEbil'})
+  //   .receive("ok", (msg: unknown) => console.log('msg: ', msg))
+  //   .receive("error", (errors: unknown) => console.log('errors: ', errors))
+  //   .receive("timeout", () => console.log('network error'))
+  // console.log('socket::', socket);
+  // console.log('channel::', channel);
 });
 
 </script>

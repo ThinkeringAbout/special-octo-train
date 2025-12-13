@@ -2,7 +2,7 @@ import { reactive, type Reactive, type Ref, ref, } from "vue";
 import { type Preset } from "../composables/usePresets";
 import { defineStore } from "pinia";
 import type { Player } from "./useUserStore";
-import { useSocketStore } from "./useSocketStore";
+// import { useSocketStore } from "./useSocketStore";
 
 export interface RoomState {
   currentState: 'voting'  | 'voted' | undefined,
@@ -16,7 +16,7 @@ export const useRoomStore = defineStore('room', () => {
     activePreset: undefined,
   })
 
-  const socketStore = useSocketStore();
+  // const socketStore = useSocketStore();
 
   const addPlayerToRoom = (player: Player) => {
     roomPlayers.value.push(player);
@@ -43,11 +43,11 @@ export const useRoomStore = defineStore('room', () => {
     roomState[key] = value;
 
     if (roomState.currentState === 'voted') {
-      socketStore.emitVotedState();
+      // socketStore.emitVotedState();
     }
 
     if (roomState.currentState === 'voting') {
-      socketStore.emitVotingState();
+      // socketStore.emitVotingState();
     }
   };
 

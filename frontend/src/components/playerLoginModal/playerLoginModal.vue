@@ -19,7 +19,7 @@ const playerName: Ref<string> = ref('');
 const userStore = useUserStore();
 const { activeUser } = storeToRefs(userStore);
 const { createUser } = userStore;
-const { addPlayerToRoom } = useSocketStore();
+// const { addPlayerToRoom } = useSocketStore();
 
 const onOpenChange = (state: boolean) => {
   isOpen.value = state;
@@ -31,7 +31,7 @@ const save = () => {
   }
 
   const createdUser = createUser(playerName.value);
-  addPlayerToRoom(createdUser);
+  // addPlayerToRoom(createdUser);
 
   isOpen.value = false;
 }

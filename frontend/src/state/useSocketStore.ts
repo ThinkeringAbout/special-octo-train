@@ -1,87 +1,44 @@
 import { defineStore } from "pinia";
-import { io } from "socket.io-client";
 import { ref } from "vue";
 import { useRoomStore, type RoomState } from "./useRoomStore";
 import { useUserStore, type Player } from "./useUserStore";
+import { Socket } from 'phoenix';
 
 export const useSocketStore = defineStore('socket', () => {
   const roomStore = useRoomStore();
   const userStore = useUserStore();
 
-  const socket = ref(io('http://localhost:3000', {
-    withCredentials: true,
-    transports: ['websocket', 'polling']
-  }))
+  const socket = ref(new Socket('http://localhost:4000/socket'));
+  const channel = ref(null);
+  socket.value.connect();
 
-  socket.value.on('new_player_connected', (player: Player) => {
-    roomStore.addPlayerToRoom(player);
-  })
-
-  socket.value.on('player_disconnected', (player: Player) => {
-    roomStore.removePlayerFromRoom(player);
-  })
-
-  socket.value.on('active_connected_players', (activePlayers: Player[]) => {
-    if (!activePlayers || !activePlayers.length) {
-      return;
+  const connectToChannel = (id: string) => {
+    if (channel.value) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (channel.value as any).leave();
     }
 
-    roomStore.initPlayers(activePlayers);
-  })
-
-  socket.value.on('active_room_state', (roomState: RoomState) => {
-    if (!roomState) {
-      return;
-    }
-
-    roomStore.initState(roomState);
-  })
-
-  socket.value.on('change_room_current_state', (roomCurrentState: RoomState['currentState']) => {
-    if (!roomCurrentState) {
-      return;
-    }
-
-    roomStore.changeState('currentState', roomCurrentState);
-  })
-
-  socket.value.on('on_voted_state', () => {
-    socket.value.emit('player_voted_value', userStore.activeUserCardValue);
-  })
-
-  socket.value.on('on_voting_state', () => {
-    socket.value.emit('player_voting_value', userStore.activeUserCardValue);
-  })
-
-  socket.value.on('change_player_voted_value', ({ id, value }: { id: string; value: string }) => {
-    roomStore.setPlayerValue({id, value});
-  })
-
-  socket.value.on('active_player_value', ({ id, value }: { id: string; value: string }) => {
-    roomStore.setPlayerValue({id, value});
-  })
+    channel.value = socket.value.channel(`room:${id}`);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (channel.value as any).join();
+  }
 
   const addPlayerToRoom = (player: Player) => {
-    socket.value.emit('player_connected', player);
-  }
+    if (!channel.value) {
+      return
+    }
 
-  const changeRoomState = () => {
-    socket.value.emit('change_room_state');
-  }
-
-  const emitVotedState = () => {
-    socket.value.emit('on_voted_state');
-  }
-
-  const emitVotingState = () => {
-    socket.value.emit('on_voting_state');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (channel.value as any).push('add_player', player)
+      .receive("ok", (msg: unknown) => console.log('msg: ', msg))
+      .receive("error", (errors: unknown) => console.log('errors: ', errors))
+      .receive("timeout", () => console.log('network error'))
   }
 
   return {
     socket,
+    channel,
+    connectToChannel,
     addPlayerToRoom,
-    changeRoomState,
-    emitVotedState,
-    emitVotingState,
   }
 })
