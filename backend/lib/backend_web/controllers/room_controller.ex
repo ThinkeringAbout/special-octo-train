@@ -7,6 +7,7 @@ defmodule BackendWeb.RoomController do
     room_data = %{
       id: room_id,
       name: params["name"],
+      display_name: params["display_name"],
       preset: params["preset"] || [1, 2, 3, 5, 8, 13]
     }
 
@@ -18,8 +19,9 @@ defmodule BackendWeb.RoomController do
         |> json(%{
           room_id: room_id,
           name: room_data.name,
+          display_name: room_data.display_name,
           preset: room_data.preset,
-          invite_url: "http://localhost:4000/room/#{room_id}"
+          invite_url: "/room/#{room_id}"
         })
 
       {:error, reason} ->

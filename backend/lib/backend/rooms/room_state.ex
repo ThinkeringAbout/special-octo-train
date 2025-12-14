@@ -7,7 +7,8 @@ defmodule Backend.Rooms.RoomState do
     :state,        # :voting | :revealed
     :players,      # %{player_id => %Player{}}
     :creator,
-    :created_at
+    :created_at,
+    :display_name,
   ]
 
   def new(room_data) do
@@ -18,7 +19,8 @@ defmodule Backend.Rooms.RoomState do
       state: :voting,
       players: %{},
       creator: nil,
-      created_at: DateTime.utc_now()
+      created_at: DateTime.utc_now(),
+      display_name: room_data.display_name,
     }
   end
 end

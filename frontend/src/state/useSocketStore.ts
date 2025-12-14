@@ -2,12 +2,14 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { Socket } from 'phoenix';
-import { useRoomStore } from "@/state/useRoomStore";
+import { useRoomStore, type RoomState } from "@/state/useRoomStore";
+import { useRouter } from "vue-router";
 
 export const useSocketStore = defineStore('socket', () => {
   const socket = ref<any>(null);
   const channel = ref<any>(null);
   const isConnected = ref(false);
+  const router = useRouter();
   
   const roomStore = useRoomStore();
 
@@ -29,6 +31,7 @@ export const useSocketStore = defineStore('socket', () => {
     });
     
     socket.value.onError((error: any) => {
+      router.push('/');
       console.error("WebSocket ошибка:", error);
     });
   };
@@ -61,6 +64,7 @@ export const useSocketStore = defineStore('socket', () => {
         })
         .receive("error", (error: any) => {
           console.error("Ошибка подключения к комнате:", error);
+          channel.value.leave();
           isConnected.value = false;
           reject(error);
         });
@@ -78,7 +82,7 @@ export const useSocketStore = defineStore('socket', () => {
     // Новый игрок присоединился
     ch.on("player_joined", (data: any) => {
       console.log("Новый игрок присоединился:", data);
-      roomStore.setRoomState(data.state);
+      roomStore.setRoomState({ ...roomStore.roomState, players: data.state.players } as RoomState);
     });
     
     // Игрок проголосовал

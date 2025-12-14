@@ -9,8 +9,10 @@
   import { useUserStore } from '@/state/useUserStore';
   import { storeToRefs } from 'pinia';
   import { useRoute } from 'vue-router';
+  import { useRouter } from 'vue-router';
   
   const route = useRoute();
+  const router = useRouter();
   const roomId = route.params.id as string;
   
   // Сторы
@@ -31,7 +33,6 @@
     isRevealed,
     myCurrentVote,
     currentRoomId,
-    roomState: roomStateRef
   } = storeToRefs(roomStore);
   
   // Позиции для игроков
@@ -62,6 +63,7 @@
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
       errorMessage.value = `Ошибка подключения: ${error.message || error}`;
+      router.push('/')
       console.error('Ошибка подключения:', error);
     } finally {
       isJoining.value = false;
@@ -187,7 +189,7 @@
       <!-- Заголовок и статус -->
       <div class="mx-auto mb-6">
         <h1 class="text-2xl font-bold mb-2">
-          Комната: {{ roomId }}
+          Комната: {{ roomStore.roomDisplayName }}
           <span v-if="currentRoomId" class="text-green-600 text-sm">(подключено)</span>
           <span v-else class="text-yellow-600 text-sm">(не подключено)</span>
         </h1>
@@ -255,7 +257,7 @@
       </div>
   
       <!-- Карты для голосования -->
-      <div v-if="preset.length > 0 && isVoting" class="flex gap-3 justify-center mt-8">
+      <div v-if="preset.length > 0 && isVoting" class="flex gap-3 justify-center mt-8 absolute bottom-10">
         <PokerCard 
           v-for="(card, index) in preset"
           :key="index"

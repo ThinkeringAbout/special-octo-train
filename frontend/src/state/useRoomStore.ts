@@ -18,6 +18,7 @@ export interface RoomState {
   state: 'voting' | 'revealed'; // "revealed" вместо "voted"
   players: Record<string, RoomPlayer>; // player_id -> RoomPlayer
   creator: string | null;
+  display_name: string;
 }
 
 export const useRoomStore = defineStore('room', () => {
@@ -42,6 +43,8 @@ export const useRoomStore = defineStore('room', () => {
   const preset = computed(() => roomState.value?.preset || []);
   const isVoting = computed(() => roomState.value?.state === 'voting');
   const isRevealed = computed(() => roomState.value?.state === 'revealed');
+  const roomName = computed(() => roomState.value?.name);
+  const roomDisplayName = computed(() => roomState.value?.display_name);
   
   // ACTIONS
   const setRoomState = (state: RoomState) => {
@@ -124,6 +127,8 @@ export const useRoomStore = defineStore('room', () => {
     preset,
     isVoting,
     isRevealed,
+    roomName,
+    roomDisplayName,
     
     // ACTIONS
     setRoomState,
