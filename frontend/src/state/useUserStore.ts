@@ -1,54 +1,53 @@
-import { type Ref, ref, useId } from "vue";
+import { ref } from "vue";
 import { defineStore } from "pinia";
-import { useSocketStore } from "./useSocketStore";
 
-export type Player = {
-  id: string,
-  name: string,
-  value: string,
-  socketId?: string,
-}
-
-const NAME_KEY = 'saved-player-name';
+// Ключи для localStorage
+const PLAYER_ID_KEY = 'poker_player_id';
+const PLAYER_NAME_KEY = 'poker_player_name';
 
 export const useUserStore = defineStore('user', () => {
-  const { addPlayerToRoom } = useSocketStore();
-  const activeUser: Ref<Player | undefined> = ref(undefined)
-  const activeUserCardValue = ref('');
+  const id = ref<string | null>(localStorage.getItem(PLAYER_ID_KEY));
+  const name = ref<string | null>(localStorage.getItem(PLAYER_NAME_KEY));
 
-  const lsUser = localStorage.getItem(NAME_KEY)
+  const setUser = (playerId: string, playerName: string) => {
+    id.value = playerId;
+    name.value = playerName;
+    
+    localStorage.setItem(PLAYER_ID_KEY, playerId);
+    localStorage.setItem(PLAYER_NAME_KEY, playerName);
+  };
 
-  if (lsUser) {
-    activeUser.value = JSON.parse(lsUser);
-    addPlayerToRoom(JSON.parse(lsUser))
-  }
-
-  const setActiveUser = (user: Player) => {
-    activeUser.value = user;
-    localStorage.setItem(NAME_KEY, JSON.stringify(activeUser.value));
-  }
-
-  const setActiveUserCardValue = (value: string) => {
-    activeUserCardValue.value = value;
-  }
-
-  const createUser = (playerName: string) => {
-    const playerToAdd: Player = {
-      name: playerName,
-      id: useId(),
-      value: '',
+  const createUser = (playerName: string): string => {
+    const trimmedName = playerName.trim();
+    if (!trimmedName) {
+      throw new Error("Имя не может быть пустым");
     }
     
-    setActiveUser(playerToAdd);
+    const playerId = `player_${Date.now()}`;
+    
+    setUser(playerId, trimmedName);
+    return playerId;
+  };
 
-    return playerToAdd;
-  }
+  const clearUser = () => {
+    id.value = null;
+    name.value = null;
+    localStorage.removeItem(PLAYER_ID_KEY);
+    localStorage.removeItem(PLAYER_NAME_KEY);
+  };
+
+  // Простая проверка
+  const hasUser = () => !!id.value && !!name.value;
 
   return {
-    activeUser,
-    activeUserCardValue,
-    setActiveUser,
-    setActiveUserCardValue,
+    // STATE
+    id,
+    name,
+    
+    // ACTIONS
+    setUser,
     createUser,
-  }
-})
+    clearUser,
+    hasUser,
+  };
+});

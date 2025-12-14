@@ -1,67 +1,51 @@
 <script setup lang="ts">
-import { onMounted, ref, type Ref } from 'vue';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import Button from '@/components/ui/button/Button.vue';
-import Input from '@/components/ui/input/Input.vue';
-import { useUserStore } from '@/state/useUserStore';
-import { storeToRefs } from 'pinia';
-import { useSocketStore } from '@/state/useSocketStore';
-
-const isOpen = ref(false);
-const playerName: Ref<string> = ref('');
-const userStore = useUserStore();
-const { activeUser } = storeToRefs(userStore);
-const { createUser } = userStore;
-// const { addPlayerToRoom } = useSocketStore();
-
-const onOpenChange = (state: boolean) => {
-  isOpen.value = state;
-}
-
-const save = () => {
-  if (!playerName.value) {
-    return;
-  }
-
-  const createdUser = createUser(playerName.value);
-  // addPlayerToRoom(createdUser);
-
-  isOpen.value = false;
-}
-
-onMounted(() => {
-  if (!activeUser.value) {
-    isOpen.value = true
-  }
-})
-</script>
-
-<template>
-  <Dialog :open="isOpen" @update:open="onOpenChange">
-    <DialogContent class="sm:max-w-[400px]">
-      <DialogHeader>
-        <DialogTitle>Отображаемое имя</DialogTitle>
-      </DialogHeader>
-      <div class="grid gap-4">
-        <Input required v-model="playerName" placeholder="Свин" />
-      </div>
-      <DialogFooter>
-        <DialogClose as-child>
-          <Button variant="outline">
-            Отмена
+  import { onMounted, ref } from 'vue';
+  import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+  import Button from '@/components/ui/button/Button.vue';
+  import Input from '@/components/ui/input/Input.vue';
+  import { useUserStore } from '@/state/useUserStore';
+  
+  const isOpen = ref(false);
+  const playerName = ref('');
+  const userStore = useUserStore();
+  
+  // Открываем только если пользователя нет
+  onMounted(() => {
+    if (!userStore.hasUser()) {
+      isOpen.value = true;
+    }
+  });
+  
+  const save = () => {
+    if (!playerName.value.trim()) return;
+    
+    userStore.createUser(playerName.value.trim());
+    isOpen.value = false;
+  };
+  </script>
+  
+  <template>
+    <Dialog :open="isOpen">
+      <DialogContent class="sm:max-w-[400px]">
+        <DialogHeader>
+          <DialogTitle>Введите ваше имя</DialogTitle>
+        </DialogHeader>
+        <div class="py-4">
+          <Input 
+            v-model="playerName" 
+            placeholder="Имя игрока"
+            @keyup.enter="save"
+            autofocus
+          />
+        </div>
+        <DialogFooter>
+          <Button 
+            @click="save" 
+            :disabled="!playerName.trim()"
+          >
+            Сохранить
           </Button>
-        </DialogClose>
-        <Button @click="save()" type="button">
-          Сохранить
-        </Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
-</template>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </template>

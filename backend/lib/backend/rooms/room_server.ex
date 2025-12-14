@@ -80,7 +80,7 @@ defmodule Backend.Rooms.RoomServer do
       # Проверяем что игрок существует
       if Map.has_key?(state.players, player_id) do
         # Проверяем что значение из пресета
-        if vote_value in state.preset do
+        if vote_value in state.preset or vote_value == nil do
           # Обновляем голос игрока
           updated_players = Map.update!(state.players, player_id, fn player ->
             Map.put(player, :vote, vote_value)

@@ -6,7 +6,7 @@ import { TheHeader } from '@/components/header'
 <template>
   <div class="h-screen bg-background">
     <TheHeader />
-    <main class="main flex items-center content-center">
+    <main class="main flex items-center justify-center">
       <RouterView />
     </main>
   </div>
