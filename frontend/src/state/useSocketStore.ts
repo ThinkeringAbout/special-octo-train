@@ -95,7 +95,7 @@ export const useSocketStore = defineStore('socket', () => {
     
     // Карты раскрыты
     ch.on("cards_revealed", (state: any) => {
-      console.log("Карты раскрыты");
+      console.log("Карты раскрыты", state);
       roomStore.setRoomState(state);
     });
     

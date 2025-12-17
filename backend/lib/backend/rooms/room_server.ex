@@ -61,7 +61,8 @@ defmodule Backend.Rooms.RoomServer do
       name: player_data.name,
       vote: nil,
       online: true,
-      joined_at: DateTime.utc_now()
+      joined_at: DateTime.utc_now(),
+      has_voted: false,
     }
 
     new_players = Map.put(state.players, player_id, new_player)
@@ -73,17 +74,15 @@ defmodule Backend.Rooms.RoomServer do
 
   @impl true
   def handle_call({:submit_vote, player_id, vote_value}, _from, state) do
-    # Проверяем что голосование идёт
     if state.state != :voting do
       {:reply, {:error, :voting_not_active}, state}
     else
-      # Проверяем что игрок существует
       if Map.has_key?(state.players, player_id) do
-        # Проверяем что значение из пресета
         if vote_value in state.preset or vote_value == nil do
-          # Обновляем голос игрока
           updated_players = Map.update!(state.players, player_id, fn player ->
-            Map.put(player, :vote, vote_value)
+            player
+              |> Map.put(:vote, vote_value)
+              |> Map.put(:has_voted, vote_value != nil)
           end)
 
           new_state = %{state | players: updated_players}
@@ -99,7 +98,6 @@ defmodule Backend.Rooms.RoomServer do
 
   @impl true
   def handle_call(:reveal_cards, _from, state) do
-    # Меняем состояние на "раскрыто"
     new_state = %{state | state: :revealed}
     Logger.info("Cards revealed in room #{state.id}")
     {:reply, :ok, new_state}
@@ -107,9 +105,8 @@ defmodule Backend.Rooms.RoomServer do
 
   @impl true
   def handle_call(:reset_voting, _from, state) do
-    # Сбрасываем все голоса, возвращаем в состояние голосования
     reset_players = Map.new(state.players, fn {id, player} ->
-      {id, Map.put(player, :vote, nil)}
+      {id, player |> Map.put(:vote, nil) |> Map.put(:has_voted, false)}
     end)
 
     new_state = %{state |
@@ -124,7 +121,6 @@ defmodule Backend.Rooms.RoomServer do
   @impl true
   def handle_call({:remove_player, player_id}, _from, state) do
     if Map.has_key?(state.players, player_id) do
-      # Удаляем игрока
       updated_players = Map.delete(state.players, player_id)
       new_state = %{state | players: updated_players}
 

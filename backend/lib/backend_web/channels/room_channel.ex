@@ -89,17 +89,14 @@ defmodule BackendWeb.RoomChannel do
     end
   end
 
-  # Раскрыть карты
   @impl true
   def handle_in("reveal_cards", _payload, socket) do
     room_id = socket.assigns.room_id
 
     case Backend.Rooms.RoomServer.reveal_cards(room_id) do
       :ok ->
-        # Получаем обновлённое состояние (со всеми голосами)
         room_state = Backend.Rooms.RoomServer.get_state(room_id)
 
-        # Рассылаем всем раскрытое состояние
         broadcast(socket, "cards_revealed", room_state)
         {:noreply, socket}
 
@@ -114,7 +111,6 @@ defmodule BackendWeb.RoomChannel do
 
     case Backend.Rooms.RoomServer.reset_voting(room_id) do
       :ok ->
-        # Получаем ОБНОВЛЁННОЕ состояние комнаты
         room_state = Backend.Rooms.RoomServer.get_state(room_id)
 
         # Рассылаем ВСЕМ новое состояние
@@ -132,10 +128,8 @@ defmodule BackendWeb.RoomChannel do
       room_id = socket.assigns.room_id
       player_id = socket.assigns.player_id
 
-      # Удаляем игрока из RoomServer
       Backend.Rooms.RoomServer.remove_player(room_id, player_id)
 
-      # Уведомляем остальных
       broadcast(socket, "player_left", %{
         player_id: player_id
       })
