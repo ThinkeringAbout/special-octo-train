@@ -1,34 +1,43 @@
 <script setup lang="ts">
 import { PokerCard } from "@/components/ui/poker-card";
-import { useRoomStore } from "@/state/useRoomStore";
-import { storeToRefs } from "pinia";
 import { computed } from "vue";
 
-const { roomState } = storeToRefs(useRoomStore());
-
-defineProps<{
-  value?: string | number | null; // ← добавляем number | null
-  playerName: string;
-  isRevealed?: boolean;
-  hasVoted?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    value?: string | null;
+    playerName: string;
+    isRevealed?: boolean;
+    hasVoted?: boolean;
+    online?: boolean;
+  }>(),
+  {
+    online: true,
+  },
+);
 
 const showPlayerVote = computed(() => {
-  return roomState.value?.state === 'revealed'
-})
+  return props.isRevealed === true;
+});
 </script>
 
 <template>
-  <div class="flex flex-col gap-2 items-center">
-    <PokerCard :value="showPlayerVote ? value : ''" />
+  <div class="flex flex-col gap-2 items-center" :class="{ 'opacity-50': !online }">
+    <div class="relative">
+      <PokerCard :value="showPlayerVote ? value : ''" />
+      <span
+        v-if="hasVoted && !showPlayerVote"
+        class="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-green-500"
+      />
+    </div>
     <p
       v-if="playerName"
-      class="text-xl text-center flex items-center"
+      class="text-xl text-center flex items-center gap-1"
       :class="{
         'text-chart-2': hasVoted,
       }"
     >
-      {{ playerName }}
+      <span>{{ playerName }}</span>
+      <span v-if="!online" class="text-xs text-muted-foreground">offline</span>
     </p>
   </div>
 </template>

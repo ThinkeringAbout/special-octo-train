@@ -19,6 +19,31 @@ export type Preset = {
   value: string[];
 };
 
+export const PRESET_MIN_VALUES = 2;
+export const PRESET_MAX_VALUES = 20;
+export const PRESET_MAX_VALUE_LENGTH = 8;
+
+export function normalizePresetInput(raw: string): string[] {
+  const values = raw
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+
+  return Array.from(new Set(values));
+}
+
+export function validatePresetValues(values: string[]): string | null {
+  if (values.length < PRESET_MIN_VALUES || values.length > PRESET_MAX_VALUES) {
+    return `В пресете должно быть от ${PRESET_MIN_VALUES} до ${PRESET_MAX_VALUES} значений`;
+  }
+
+  if (values.some((value) => value.length < 1 || value.length > PRESET_MAX_VALUE_LENGTH)) {
+    return `Каждое значение должно быть длиной от 1 до ${PRESET_MAX_VALUE_LENGTH} символов`;
+  }
+
+  return null;
+}
+
 let instance: ReturnType<typeof createPresets> | null = null;
 
 function createPresets(storageKey: string) {
@@ -43,14 +68,12 @@ function createPresets(storageKey: string) {
   };
 
   const savePreset = (preset: Preset) => {
-    const pr = {
-      ...preset,
-      name: `${preset.name} - ${JSON.stringify(preset.value)}`
-    };
+    const name = preset.name.trim() || preset.value.join(', ');
+    const saved = { ...preset, name };
 
     customPresets.value = {
       ...customPresets.value,
-      [preset.id]: pr,
+      [preset.id]: saved,
     };
 
     saveToLocalStorage();

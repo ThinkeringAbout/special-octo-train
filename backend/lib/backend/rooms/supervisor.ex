@@ -22,6 +22,7 @@ defmodule Backend.Rooms.Supervisor do
     case Registry.lookup(Backend.Rooms.Registry, room_id) do
       [{pid, _}] ->
         DynamicSupervisor.terminate_child(@name, pid)
+
       [] ->
         {:error, :room_not_found}
     end

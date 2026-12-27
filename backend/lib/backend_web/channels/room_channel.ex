@@ -1,141 +1,132 @@
 defmodule BackendWeb.RoomChannel do
-  use BackendWeb, :channel
-  require Logger
+  # Never log join/handle_in parameters: they contain player tokens and votes.
+  use Phoenix.Channel, log_join: false, log_handle_in: false
+
+  alias Backend.Rooms.RoomServer
 
   @impl true
   def join("room:" <> room_id, params, socket) do
-    Logger.info("Попытка подключения к комнате #{room_id}")
-
-    # Очищаем room_id от кавычек если есть
     clean_room_id = String.trim(room_id, "\"")
 
-    # 1. ПРОВЕРЯЕМ ЧТО КОМНАТА СУЩЕСТВУЕТ
-    case Registry.lookup(Backend.Rooms.Registry, clean_room_id) do
-      [] ->
-        # Комната не найдена в Registry
-        Logger.warning("Комната #{clean_room_id} не найдена")
-        {:error, %{reason: "room_not_found"}}
+    case RoomServer.join_player(clean_room_id, params || %{}) do
+      {:ok, result} ->
+        socket =
+          socket
+          |> assign(:room_id, clean_room_id)
+          |> assign(:player_id, result.player_id)
+          |> assign(:player_name, result.player_name)
+          |> assign(:player_token, result.player_token)
+          |> assign(:connection_ref, result.connection_ref)
+          |> assign(:reconnected, result.reconnected)
 
-      [{_pid, _}] ->
-        # Комната существует, продолжаем подключение
-        Logger.info("Комната #{clean_room_id} НАЙДЕНА")
-        join_existing_room(clean_room_id, params, socket)
-    end
-  end
+        send(self(), {:after_join, result})
 
-  # Приватная функция для подключения к существующей комнате
-  defp join_existing_room(room_id, params, socket) do
-    # Получаем имя игрока из параметров
-    player_name = params["player_name"] || "Guest"
-
-    Logger.info("Добавляем игрока #{player_name} в комнату #{room_id}")
-
-    case Backend.Rooms.RoomServer.add_player(room_id, %{name: player_name}) do
-      {:ok, player_id} ->
-        # Сохраняем room_id и player_id в socket
-        socket = socket
-        |> assign(:room_id, room_id)
-        |> assign(:player_id, player_id)
-
-        # Отправляем событие для обработки ПОСЛЕ join
-        send(self(), {:after_join, room_id, player_id, player_name})
-
-        {:ok, socket}
+        {:ok,
+         %{
+           player_id: result.player_id,
+           player_token: result.player_token,
+           your_vote: result.your_vote
+         }, socket}
 
       {:error, reason} ->
-        Logger.error("Ошибка добавления игрока в комнату #{room_id}: #{inspect(reason)}")
-        {:error, %{reason: "failed_to_join"}}
+        {:error, %{reason: error_code(reason)}}
     end
   end
 
-  # Обрабатываем событие после join
   @impl true
-  def handle_info({:after_join, room_id, player_id, player_name}, socket) do
-    Logger.info("Игрок #{player_name} (#{player_id}) подключился к комнате #{room_id}")
+  def handle_info({:after_join, result}, socket) do
+    push(socket, "room_state", result.public_state)
 
-    # 1. Получаем состояние комнаты
-    room_state = Backend.Rooms.RoomServer.get_state(room_id)
-
-    # 2. Отправляем состояние новому игроку
-    push(socket, "room_state", room_state)
-
-    # 3. Уведомляем всех о новом игроке
-    broadcast(socket, "player_joined", %{
-      player_id: player_id,
-      name: player_name,
-      state: room_state
-    })
+    if result.reconnected do
+      broadcast(socket, "player_presence", %{
+        player_id: result.player_id,
+        online: true
+      })
+    else
+      broadcast(socket, "player_joined", %{
+        player_id: result.player_id,
+        name: result.player_name,
+        state: result.public_state
+      })
+    end
 
     {:noreply, socket}
   end
 
-  # Игрок проголосовал
+  def handle_info(_message, socket), do: {:noreply, socket}
+
   @impl true
   def handle_in("submit_vote", %{"value" => vote_value}, socket) do
-    room_id = socket.assigns.room_id
-    player_id = socket.assigns.player_id
+    with {:ok, result} <-
+           RoomServer.submit_vote(
+             socket.assigns.room_id,
+             socket.assigns.player_id,
+             vote_value
+           ) do
+      broadcast(socket, "player_voted", %{
+        player_id: socket.assigns.player_id,
+        has_voted: result.has_voted
+      })
 
-    case Backend.Rooms.RoomServer.submit_vote(room_id, player_id, vote_value) do
-      :ok ->
-        # Уведомляем всех что игрок проголосовал (но не раскрываем значение!)
-        broadcast(socket, "player_voted", %{
-          player_id: player_id,
-          has_voted: vote_value != nil
-        })
-        {:reply, :ok, socket}
-
+      {:reply, {:ok, %{your_vote: result.your_vote}}, socket}
+    else
       {:error, reason} ->
-        {:reply, {:error, %{reason: inspect(reason)}}, socket}
+        {:reply, {:error, %{reason: error_code(reason)}}, socket}
     end
+  end
+
+  def handle_in("submit_vote", _payload, socket) do
+    {:reply, {:error, %{reason: "bad_payload"}}, socket}
   end
 
   @impl true
   def handle_in("reveal_cards", _payload, socket) do
-    room_id = socket.assigns.room_id
-
-    case Backend.Rooms.RoomServer.reveal_cards(room_id) do
-      :ok ->
-        room_state = Backend.Rooms.RoomServer.get_state(room_id)
-
-        broadcast(socket, "cards_revealed", room_state)
-        {:noreply, socket}
+    case RoomServer.reveal_cards(socket.assigns.room_id, socket.assigns.player_id) do
+      {:ok, state} ->
+        broadcast(socket, "cards_revealed", state)
+        {:reply, :ok, socket}
 
       {:error, reason} ->
-        {:reply, {:error, %{reason: inspect(reason)}}, socket}
+        {:reply, {:error, %{reason: error_code(reason)}}, socket}
     end
   end
 
   @impl true
   def handle_in("reset_voting", _payload, socket) do
-    room_id = socket.assigns.room_id
-
-    case Backend.Rooms.RoomServer.reset_voting(room_id) do
-      :ok ->
-        room_state = Backend.Rooms.RoomServer.get_state(room_id)
-
-        # Рассылаем ВСЕМ новое состояние
-        broadcast(socket, "voting_reset", room_state)
-        {:noreply, socket}
+    case RoomServer.reset_voting(socket.assigns.room_id, socket.assigns.player_id) do
+      {:ok, state} ->
+        broadcast(socket, "voting_reset", state)
+        {:reply, :ok, socket}
 
       {:error, reason} ->
-        {:reply, {:error, %{reason: inspect(reason)}}, socket}
+        {:reply, {:error, %{reason: error_code(reason)}}, socket}
     end
+  end
+
+  def handle_in(_event, _payload, socket) do
+    {:reply, {:error, %{reason: "bad_event"}}, socket}
   end
 
   @impl true
-  def terminate(reason, socket) do
-    if socket.assigns[:room_id] && socket.assigns[:player_id] do
-      room_id = socket.assigns.room_id
-      player_id = socket.assigns.player_id
-
-      Backend.Rooms.RoomServer.remove_player(room_id, player_id)
-
-      broadcast(socket, "player_left", %{
-        player_id: player_id
+  def terminate(_reason, socket) do
+    with %{
+           room_id: room_id,
+           player_id: player_id,
+           connection_ref: connection_ref
+         } <- socket.assigns,
+         {:ok, :disconnected} <- RoomServer.disconnect(room_id, player_id, connection_ref) do
+      BackendWeb.Endpoint.broadcast("room:#{room_id}", "player_presence", %{
+        player_id: player_id,
+        online: false
       })
     end
 
-    Logger.info("Disconnected: #{inspect(reason)}")
     :ok
+  rescue
+    _ -> :ok
   end
+
+  defp error_code(reason) when is_atom(reason), do: Atom.to_string(reason)
+  defp error_code(reason) when is_binary(reason), do: reason
+  defp error_code(_reason), do: "internal_error"
 end

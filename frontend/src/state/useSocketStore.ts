@@ -2,189 +2,271 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { Socket } from 'phoenix';
+import { SOCKET_URL } from "@/lib/backend";
+import { AppError, getErrorCode } from "@/lib/errors";
+import {
+  clearRoomCredentials,
+  loadRoomCredentials,
+  saveRoomCredentials,
+  type RoomCredentials,
+} from "@/lib/session";
 import { useRoomStore, type RoomState } from "@/state/useRoomStore";
-import { useRouter } from "vue-router";
+
+interface JoinReply {
+  player_id: string;
+  player_token: string;
+  your_vote: string | null;
+}
+
+const REQUEST_TIMEOUT_MS = 10_000;
+
+function errorCodeFrom(error: unknown): string {
+  if (error instanceof AppError) return error.code;
+  return getErrorCode(error);
+}
+
+function toAppError(error: unknown): AppError {
+  if (error instanceof AppError) return error;
+
+  const code = getErrorCode(error);
+  if (code !== 'unknown_error') {
+    return new AppError(code);
+  }
+
+  return new AppError('network_error');
+}
 
 export const useSocketStore = defineStore('socket', () => {
   const socket = ref<any>(null);
   const channel = ref<any>(null);
   const isConnected = ref(false);
-  const router = useRouter();
-  
+
   const roomStore = useRoomStore();
 
-  // Инициализация WebSocket
   const initializeSocket = () => {
     if (socket.value) return;
-    
-    socket.value = new Socket('http://localhost:4000/socket');
-    socket.value.connect();
-    
-    // Обработчики глобальных событий сокета
+
+    socket.value = new Socket(SOCKET_URL, { params: {} });
+
     socket.value.onOpen(() => {
-      console.log("WebSocket соединение открыто");
+      isConnected.value = true;
     });
-    
+
     socket.value.onClose(() => {
-      console.log("WebSocket соединение закрыто");
       isConnected.value = false;
     });
-    
-    socket.value.onError((error: any) => {
-      router.push('/');
-      console.error("WebSocket ошибка:", error);
+
+    socket.value.onError(() => {
+      isConnected.value = false;
     });
+
+    socket.value.connect();
   };
 
-  // Подключение к комнате
-  const joinRoom = async (roomId: string, playerName: string): Promise<any> => {
-    initializeSocket();
-    
-    // Выходим из предыдущей комнаты если есть
+  const leaveChannel = () => {
     if (channel.value) {
       channel.value.leave();
       channel.value = null;
     }
-    
-    // Создаем канал с передачей имени игрока
-    channel.value = socket.value.channel(`room:${roomId}`, {
-      player_name: playerName
-    });
-    
-    // Настраиваем обработчики событий канала
-    setupChannelListeners(channel.value);
-    
-    // Подключаемся и ждем ответа
-    return new Promise((resolve, reject) => {
-      channel.value.join()
-        .receive("ok", () => {
-          console.log("Успешно подключились к комнате:", roomId);
-          isConnected.value = true;
-          resolve(channel.value);
-        })
-        .receive("error", (error: any) => {
-          console.error("Ошибка подключения к комнате:", error);
-          channel.value.leave();
-          isConnected.value = false;
-          reject(error);
-        });
-    });
   };
 
-  // Настройка обработчиков событий комнаты
   const setupChannelListeners = (ch: any) => {
-    // Полное состояние комнаты
-    ch.on("room_state", (state: any) => {
-      console.log("Получено состояние комнаты:", state);
+    ch.on("room_state", (state: RoomState) => {
       roomStore.setRoomState(state);
     });
-    
-    // Новый игрок присоединился
-    ch.on("player_joined", (data: any) => {
-      console.log("Новый игрок присоединился:", data);
-      roomStore.setRoomState({ ...roomStore.roomState, players: data.state.players } as RoomState);
+
+    ch.on("player_joined", (data: { player_id: string; name: string; state: RoomState }) => {
+      if (data.state) {
+        roomStore.setRoomState(data.state);
+      }
     });
-    
-    // Игрок проголосовал
-    ch.on("player_voted", (data: any) => {
-      console.log("Игрок проголосовал:", data);
+
+    ch.on("player_voted", (data: { player_id: string; has_voted: boolean }) => {
       if (data.player_id) {
         roomStore.updatePlayer(data.player_id, { has_voted: data.has_voted });
       }
     });
-    
-    // Карты раскрыты
-    ch.on("cards_revealed", (state: any) => {
-      console.log("Карты раскрыты", state);
+
+    ch.on("player_presence", (data: { player_id: string; online: boolean }) => {
+      if (data.player_id) {
+        roomStore.updatePlayer(data.player_id, { online: data.online });
+      }
+    });
+
+    ch.on("cards_revealed", (state: RoomState) => {
       roomStore.setRoomState(state);
     });
-    
-    // Голосование сброшено
-    ch.on("voting_reset", (roomState: any) => {
-      console.log("📢 Получено обновлённое состояние после reset:", roomState);
+
+    ch.on("voting_reset", (state: RoomState) => {
       roomStore.resetMyVote();
-      roomStore.setRoomState(roomState); // ← ОБНОВЛЯЕМ ВСЁ СОСТОЯНИЕ
+      roomStore.setRoomState(state);
+      roomStore.setMyVote(null);
     });
-    
-    // Игрок вышел
-    ch.on("player_left", (data: any) => {
-      console.log("Игрок вышел:", data);
+
+    ch.on("player_left", (data: { player_id: string }) => {
       if (data.player_id) {
         roomStore.removePlayer(data.player_id);
       }
     });
   };
 
-  // Отправка голоса
-  const submitVote = (value: string | number | null): Promise<any> => {
-    if (!channel.value) {
-      return Promise.reject("Канал не подключен");
-    }
-    
+  const joinWithCredentials = (
+    roomId: string,
+    playerName: string,
+    credentials: RoomCredentials | null,
+  ): Promise<JoinReply> => {
     return new Promise((resolve, reject) => {
-      channel.value.push("submit_vote", { value })
-        .receive("ok", resolve)
-        .receive("error", reject)
-        .receive("timeout", () => reject("Таймаут"));
+      if (!socket.value) {
+        initializeSocket();
+      }
+
+      const params: Record<string, string> = { player_name: playerName };
+      if (credentials) {
+        params.player_id = credentials.player_id;
+        params.player_token = credentials.player_token;
+      }
+
+      const nextChannel = socket.value.channel(`room:${roomId}`, params);
+      channel.value = nextChannel;
+      setupChannelListeners(nextChannel);
+
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        nextChannel.leave();
+        if (channel.value === nextChannel) {
+          channel.value = null;
+        }
+        reject(new AppError('timeout'));
+      }, REQUEST_TIMEOUT_MS);
+
+      const finishError = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        nextChannel.leave();
+        if (channel.value === nextChannel) {
+          channel.value = null;
+        }
+        reject(toAppError(error));
+      };
+
+      nextChannel
+        .join()
+        .receive("ok", (reply: JoinReply) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+
+          roomStore.setPlayerId(reply.player_id);
+          roomStore.setMyVote(reply.your_vote ?? null);
+          saveRoomCredentials(roomId, {
+            player_id: reply.player_id,
+            player_token: reply.player_token,
+          });
+          isConnected.value = true;
+          resolve(reply);
+        })
+        .receive("error", (error: unknown) => {
+          finishError(error);
+        })
+        .receive("timeout", () => {
+          finishError(new AppError('timeout'));
+        });
     });
   };
 
-  // Запрос на раскрытие карт
-  const revealCards = (): Promise<any> => {
-    if (!channel.value) {
-      return Promise.reject("Канал не подключен");
+  const joinRoom = async (roomId: string, playerName: string): Promise<JoinReply> => {
+    initializeSocket();
+    leaveChannel();
+    roomStore.clearRoom();
+
+    const credentials = loadRoomCredentials(roomId);
+
+    try {
+      return await joinWithCredentials(roomId, playerName, credentials);
+    } catch (error) {
+      const code = errorCodeFrom(error);
+
+      if (credentials && (code === 'invalid_token' || code === 'player_not_found')) {
+        clearRoomCredentials(roomId);
+        return joinWithCredentials(roomId, playerName, null);
+      }
+
+      throw error;
     }
-    
+  };
+
+  const pushWithTimeout = (event: string, payload: Record<string, unknown>): Promise<any> => {
+    const currentChannel = channel.value;
+    if (!currentChannel) {
+      return Promise.reject(new AppError('not_connected'));
+    }
+
     return new Promise((resolve, reject) => {
-      channel.value.push("reveal_cards", {})
-        .receive("ok", resolve)
-        .receive("error", reject);
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(new AppError('timeout'));
+      }, REQUEST_TIMEOUT_MS);
+
+      const finishOk = (reply: unknown) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(reply);
+      };
+
+      const finishError = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        reject(toAppError(error));
+      };
+
+      currentChannel
+        .push(event, payload)
+        .receive("ok", finishOk)
+        .receive("error", finishError)
+        .receive("timeout", () => finishError(new AppError('timeout')));
     });
   };
 
-  // Сброс голосования
-  const resetVoting = (): Promise<any> => {
-    if (!channel.value) {
-      return Promise.reject("Канал не подключен");
-    }
-    
-    return new Promise((resolve, reject) => {
-      channel.value.push("reset_voting", {})
-        .receive("ok", resolve)
-        .receive("error", reject);
-    });
+  const submitVote = async (value: string | null): Promise<void> => {
+    const reply = await pushWithTimeout("submit_vote", { value });
+    roomStore.setMyVote(reply?.your_vote ?? null);
   };
 
-  // Выход из комнаты
+  const revealCards = async (): Promise<void> => {
+    await pushWithTimeout("reveal_cards", {});
+  };
+
+  const resetVoting = async (): Promise<void> => {
+    await pushWithTimeout("reset_voting", {});
+  };
+
   const leaveRoom = () => {
-    if (channel.value) {
-      channel.value.leave();
-      channel.value = null;
-      isConnected.value = false;
-      roomStore.clearRoom();
-      console.log("Покинули комнату");
-    }
+    leaveChannel();
+    isConnected.value = false;
+    roomStore.clearRoom();
   };
 
-  // Отключение сокета
   const disconnect = () => {
+    leaveChannel();
     if (socket.value) {
       socket.value.disconnect();
       socket.value = null;
-      channel.value = null;
-      isConnected.value = false;
-      roomStore.clearRoom();
-      console.log("WebSocket отключен");
     }
+    isConnected.value = false;
+    roomStore.clearRoom();
   };
 
   return {
-    // Refs
     socket,
     channel,
     isConnected,
-    
-    // Actions
     initializeSocket,
     joinRoom,
     submitVote,

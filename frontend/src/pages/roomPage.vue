@@ -8,30 +8,41 @@
   import { useSocketStore } from '@/state/useSocketStore';
   import { useUserStore } from '@/state/useUserStore';
   import { storeToRefs } from 'pinia';
-  import { useRoute } from 'vue-router';
-  import { useRouter } from 'vue-router';
-  
+  import { useRoute, useRouter } from 'vue-router';
+  import { getErrorCode, getErrorMessage } from '@/lib/errors';
+
   const route = useRoute();
   const router = useRouter();
-  const roomId = route.params.id as string;
-  
+
   const socketStore = useSocketStore();
   const roomStore = useRoomStore();
   const userStore = useUserStore();
-  
-  const chosenCardIndex = ref<number | undefined>(undefined);
-  const isJoining = ref(false);
-  const errorMessage = ref<string | null>(null);
-  
-  const { 
-    players, 
-    preset, 
-    isVoting, 
+
+  const {
+    players,
+    preset,
+    isVoting,
     isRevealed,
     myCurrentVote,
     currentRoomId,
+    roomDisplayName,
+    votedCount,
   } = storeToRefs(roomStore);
-  
+
+  const roomId = computed(() => {
+    const id = route.params.id;
+    return Array.isArray(id) ? id[0] : id;
+  });
+
+  const errorMessage = ref<string | null>(null);
+  const actionError = ref<string | null>(null);
+  const isJoining = ref(false);
+  const isSubmittingVote = ref(false);
+  const isRevealing = ref(false);
+  const isResetting = ref(false);
+  const copied = ref(false);
+  let joinAttempt = 0;
+
   const slotPositions: Record<number, string> = {
     0: 'col-start-3 row-start-5',
     1: 'col-start-3 row-start-1',
@@ -42,214 +53,258 @@
     6: 'col-start-4 row-start-1',
     7: 'col-start-4 row-start-5',
   };
-  
-  const joinRoom = async () => {
-    if (!userStore.name) {
-      errorMessage.value = 'Сначала введите имя';
-      return;
-    }
-  
-    isJoining.value = true;
-    errorMessage.value = null;
-  
-    try {
-      await socketStore.joinRoom(roomId, userStore.name);
-      console.log('Успешно подключились к комнате');
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (error: any) {
-      errorMessage.value = `Ошибка подключения: ${error.message || error}`;
-      router.push('/')
-      console.error('Ошибка подключения:', error);
-    } finally {
-      isJoining.value = false;
-    }
-  };
-  
-  const chooseCard = async (index: number, value: string | number) => {
-    if (!isVoting.value) {
-      console.log('Голосование не активно');
-      return;
-    }
-  
-    if (index === chosenCardIndex.value) {
-      chosenCardIndex.value = undefined;
-      roomStore.setMyVote(null);
-      
-      await socketStore.submitVote(null);
-    } else {
-      chosenCardIndex.value = index;
-      roomStore.setMyVote(value);
-      
-      try {
-        await socketStore.submitVote(value);
-        console.log('Голос отправлен:', value);
-      } catch (error) {
-        console.error('Ошибка отправки голоса:', error);
-        chosenCardIndex.value = undefined;
-        roomStore.setMyVote(null);
-      }
-    }
-  };
-  
-  const revealCards = async () => {
-    if (!isVoting.value) return;
-    
-    try {
-      await socketStore.revealCards();
-      console.log('Запрошено раскрытие карт');
-    } catch (error) {
-      console.error('Ошибка раскрытия карт:', error);
-    }
-  };
-  
-  const resetVoting = async () => {
-    if (!isRevealed.value) return;
-    
-    try {
-      await socketStore.resetVoting();
-      console.log('Запрошен сброс голосования');
-    } catch (error) {
-      console.error('Ошибка сброса голосования:', error);
-    }
-  };
-  
-  const buttonText = computed(() => {
+
+  const isBusy = computed(() => {
+    return isJoining.value || isSubmittingVote.value || isRevealing.value || isResetting.value;
+  });
+
+  const selectedCardIndex = computed(() => {
+    if (myCurrentVote.value === null) return -1;
+    return preset.value.findIndex((value) => value === myCurrentVote.value);
+  });
+
+  const mainButtonText = computed(() => {
+    if (isJoining.value) return 'Подключение...';
+    if (isRevealing.value) return 'Показываем...';
+    if (isResetting.value) return 'Сброс...';
     if (isVoting.value) return 'Показать карты';
     if (isRevealed.value) return 'Новый раунд';
     return 'Ожидание...';
   });
-  
-  const handleMainButtonClick = () => {
-    if (isVoting.value) {
-      revealCards();
-    } else if (isRevealed.value) {
-      resetVoting();
+
+  const runJoin = async () => {
+    const id = roomId.value;
+    const playerName = userStore.name;
+    if (!id || !playerName) return;
+
+    const attempt = ++joinAttempt;
+    isJoining.value = true;
+    errorMessage.value = null;
+    actionError.value = null;
+
+    try {
+      await socketStore.joinRoom(id, playerName);
+    } catch (error) {
+      if (attempt !== joinAttempt) return;
+
+      const code = getErrorCode(error);
+      const message = getErrorMessage(error, 'Не удалось подключиться к комнате');
+      errorMessage.value = message;
+
+      if (code !== 'invalid_name') {
+        await router.replace({ path: '/', query: { error: code } });
+      }
+    } finally {
+      if (attempt === joinAttempt) {
+        isJoining.value = false;
+      }
     }
   };
-  
-  watch(myCurrentVote, (newVote) => {
-    if (newVote === null) {
-      chosenCardIndex.value = undefined;
-      return;
+
+  const chooseCard = async (value: string) => {
+    if (!isVoting.value || isSubmittingVote.value) return;
+
+    const previousVote = myCurrentVote.value;
+    const nextVote = previousVote === value ? null : value;
+
+    actionError.value = null;
+    isSubmittingVote.value = true;
+    roomStore.setMyVote(nextVote);
+
+    try {
+      await socketStore.submitVote(nextVote);
+    } catch (error) {
+      roomStore.setMyVote(previousVote);
+      actionError.value = getErrorMessage(error, 'Не удалось отправить голос');
+    } finally {
+      isSubmittingVote.value = false;
     }
-    
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const index = preset.value.findIndex((card: any) => card === newVote);
-    if (index !== -1) {
-      chosenCardIndex.value = index;
+  };
+
+  const revealCards = async () => {
+    if (!isVoting.value || isRevealing.value) return;
+
+    actionError.value = null;
+    isRevealing.value = true;
+
+    try {
+      await socketStore.revealCards();
+    } catch (error) {
+      actionError.value = getErrorMessage(error, 'Не удалось раскрыть карты');
+    } finally {
+      isRevealing.value = false;
+    }
+  };
+
+  const resetVoting = async () => {
+    if (!isRevealed.value || isResetting.value) return;
+
+    actionError.value = null;
+    isResetting.value = true;
+
+    try {
+      await socketStore.resetVoting();
+    } catch (error) {
+      actionError.value = getErrorMessage(error, 'Не удалось начать новый раунд');
+    } finally {
+      isResetting.value = false;
+    }
+  };
+
+  const handleMainButtonClick = () => {
+    if (isVoting.value) {
+      void revealCards();
+    } else if (isRevealed.value) {
+      void resetVoting();
+    }
+  };
+
+  const copyInviteLink = async () => {
+    if (!roomId.value) return;
+
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/room/${roomId.value}`);
+      copied.value = true;
+      window.setTimeout(() => {
+        copied.value = false;
+      }, 2000);
+    } catch {
+      actionError.value = 'Не удалось скопировать ссылку';
+    }
+  };
+
+  watch(roomId, (newId, oldId) => {
+    if (!newId || newId === oldId) return;
+    socketStore.leaveRoom();
+    if (userStore.name) {
+      void runJoin();
     }
   });
-  
+
   watch(() => userStore.name, (newName) => {
-    if (newName && !currentRoomId.value && !isJoining.value) {
-      joinRoom();
+    if (newName && !roomStore.currentRoomId && !isJoining.value) {
+      void runJoin();
     }
   });
-  
+
   onMounted(() => {
-    if (userStore.name && !currentRoomId.value) {
-      joinRoom();
+    if (userStore.name) {
+      void runJoin();
     }
   });
-  
+
   onUnmounted(() => {
-    if (currentRoomId.value) {
-      socketStore.leaveRoom();
-    }
+    joinAttempt++;
+    socketStore.leaveRoom();
   });
-  
+
   const getPositionByIndex = (index: number) => {
     return slotPositions[index] || '';
   };
-  </script>
-  
-  <template>
-    <div class="bg-background p-4">
-      <!-- Заголовок и статус -->
-      <div class="mx-auto mb-6">
-        <h1 class="text-2xl font-bold mb-2">
-          Комната: {{ roomStore.roomDisplayName }}
-          <span v-if="currentRoomId" class="text-green-600 text-sm">(подключено)</span>
-          <span v-else class="text-yellow-600 text-sm">(не подключено)</span>
-        </h1>
-        
-        <div class="flex gap-4 items-center">
-          <div class="text-sm">
-            Статус: 
-            <span v-if="isVoting" class="text-blue-600">Голосование</span>
-            <span v-else-if="isRevealed" class="text-green-600">Результаты</span>
-            <span v-else class="text-gray-600">Ожидание</span>
-          </div>
-          
-          <div class="text-sm">
-            Игроков: {{ players.length }}
-          </div>
-          
-          <div v-if="errorMessage" class="text-red-600 text-sm">
-            {{ errorMessage }}
-          </div>
+</script>
+
+<template>
+  <div class="bg-background p-4">
+    <div class="mx-auto mb-6">
+      <h1 class="text-2xl font-bold mb-2">
+        Комната: {{ roomDisplayName || '...' }}
+        <span v-if="currentRoomId" class="text-green-600 text-sm">(подключено)</span>
+        <span v-else class="text-yellow-600 text-sm">(не подключено)</span>
+      </h1>
+
+      <div class="flex flex-wrap gap-4 items-center">
+        <div class="text-sm">
+          Статус:
+          <span v-if="isVoting" class="text-blue-600">Голосование</span>
+          <span v-else-if="isRevealed" class="text-green-600">Результаты</span>
+          <span v-else class="text-gray-600">Ожидание</span>
+        </div>
+
+        <div class="text-sm">
+          Игроков: {{ players.length }}
+        </div>
+
+        <div v-if="isVoting" class="text-sm">
+          Проголосовало: {{ votedCount }} из {{ players.length }}
+        </div>
+
+        <Button
+          v-if="currentRoomId"
+          variant="outline"
+          size="sm"
+          @click="copyInviteLink"
+        >
+          {{ copied ? 'Ссылка скопирована' : 'Скопировать ссылку' }}
+        </Button>
+
+        <div v-if="errorMessage" class="text-red-600 text-sm">
+          {{ errorMessage }}
+        </div>
+        <div v-if="actionError" class="text-red-600 text-sm">
+          {{ actionError }}
         </div>
       </div>
-  
-      <div
-        class="grid mx-auto w-[800px] h-[624px]
-                grid-cols-[100px_1fr_1fr_1fr_100px]
-                grid-rows-[100px_1fr_1fr_1fr_100px]
-                gap-2 relative"
-      >
-        <template v-for="(player, index) in players" :key="player.id">
-          <div class="slot" :class="getPositionByIndex(index)">
-            <PlayerCard 
-              :value="player.vote"
-              :has-voted="player.has_voted || false"
-              :player-name="player.name"
-              :is-revealed="isRevealed"
-            />
-          </div>
-        </template>
-  
-        <div class="col-start-2 col-end-5 row-start-2 row-end-5 rounded-2xl p-8">
-          <div class="bg-foreground/5 flex flex-col gap-4 border-2 border-border p-8 rounded-xl items-center justify-center h-full">
-            <div class="text-center mb-4">
-              <div class="text-lg font-semibold mb-2">
-                {{ isVoting ? 'Выберите карту' : 'Результаты голосования' }}
-              </div>
-            </div>
-            
-            <Button 
-              @click="handleMainButtonClick" 
-              size="lg"
-              :disabled="isJoining || !currentRoomId"
-            >
-              <span v-if="isJoining">Подключение...</span>
-              <span v-else>{{ buttonText }}</span>
-            </Button>
-            
-            <div v-if="isJoining" class="text-sm text-gray-500">
-              Подключаемся к комнате...
-            </div>
-          </div>
-        </div>
-      </div>
-  
-      <div v-if="preset.length > 0 && isVoting" class="flex gap-3 justify-center mt-8 absolute bottom-10">
-        <PokerCard 
-          v-for="(card, index) in preset"
-          :key="index"
-          :value="card"
-          :is-active="index === chosenCardIndex"
-          @click="chooseCard(index, card)"
-          class="cursor-pointer transition-transform hover:scale-105"
-        />
-      </div>
-  
-      <!-- Модалка логина -->
-      <PlayerLoginModal />
     </div>
-  </template>
-  
-  <style scoped>
+
+    <div
+      class="grid mx-auto w-[800px] max-w-full h-[624px]
+              grid-cols-[100px_1fr_1fr_1fr_100px]
+              grid-rows-[100px_1fr_1fr_1fr_100px]
+              gap-2 relative"
+    >
+      <template v-for="(player, index) in players" :key="player.id">
+        <div class="slot" :class="getPositionByIndex(index)">
+          <PlayerCard
+            :value="player.vote"
+            :has-voted="player.has_voted || false"
+            :player-name="player.name"
+            :is-revealed="isRevealed"
+            :online="player.online"
+          />
+        </div>
+      </template>
+
+      <div class="col-start-2 col-end-5 row-start-2 row-end-5 rounded-2xl p-8">
+        <div class="bg-foreground/5 flex flex-col gap-4 border-2 border-border p-8 rounded-xl items-center justify-center h-full">
+          <div class="text-center mb-4">
+            <div class="text-lg font-semibold mb-2">
+              {{ isVoting ? 'Выберите карту' : 'Результаты голосования' }}
+            </div>
+          </div>
+
+          <Button
+            @click="handleMainButtonClick"
+            size="lg"
+            :disabled="isBusy || !currentRoomId"
+          >
+            {{ mainButtonText }}
+          </Button>
+
+          <div v-if="isJoining" class="text-sm text-gray-500">
+            Подключаемся к комнате...
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="preset.length > 0 && isVoting" class="flex flex-wrap gap-3 justify-center mt-8">
+      <PokerCard
+        v-for="(card, index) in preset"
+        :key="`${card}-${index}`"
+        :value="card"
+        :is-active="index === selectedCardIndex"
+        :class="{ 'opacity-60': isSubmittingVote }"
+        @click="chooseCard(card)"
+        class="cursor-pointer transition-transform hover:scale-105"
+      />
+    </div>
+
+    <PlayerLoginModal />
+  </div>
+</template>
+
+<style scoped>
   .slot {
     @apply flex items-center justify-center;
   }
-  </style>
+</style>
