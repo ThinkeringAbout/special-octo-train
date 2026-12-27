@@ -63,6 +63,11 @@
     return preset.value.findIndex((value) => value === myCurrentVote.value);
   });
 
+  const progressPercent = computed(() => {
+    if (players.value.length === 0) return 0;
+    return Math.round((votedCount.value / players.value.length) * 100);
+  });
+
   const mainButtonText = computed(() => {
     if (isJoining.value) return 'Подключение...';
     if (isRevealing.value) return 'Показываем...';
@@ -204,99 +209,149 @@
 </script>
 
 <template>
-  <div class="bg-background p-4">
-    <div class="mx-auto mb-6">
-      <h1 class="text-2xl font-bold mb-2">
-        Комната: {{ roomDisplayName || '...' }}
-        <span v-if="currentRoomId" class="text-green-600 text-sm">(подключено)</span>
-        <span v-else class="text-yellow-600 text-sm">(не подключено)</span>
-      </h1>
-
-      <div class="flex flex-wrap gap-4 items-center">
-        <div class="text-sm">
-          Статус:
-          <span v-if="isVoting" class="text-blue-600">Голосование</span>
-          <span v-else-if="isRevealed" class="text-green-600">Результаты</span>
-          <span v-else class="text-gray-600">Ожидание</span>
+  <div class="w-full max-w-6xl py-2">
+    <div class="mb-6 flex flex-col gap-4 sm:mb-8 lg:flex-row lg:items-end lg:justify-between">
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center gap-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+          <span>Комната</span>
+          <span
+            v-if="currentRoomId"
+            class="inline-flex items-center gap-1.5 rounded-full border border-success/20 bg-success/10 px-2.5 py-1 normal-case tracking-normal text-success"
+          >
+            <span class="size-1.5 rounded-full bg-success" />
+            подключено
+          </span>
+          <span
+            v-else
+            class="inline-flex items-center gap-1.5 rounded-full border border-warning/25 bg-warning/10 px-2.5 py-1 normal-case tracking-normal text-warning-foreground dark:text-warning"
+          >
+            <span class="size-1.5 rounded-full bg-warning" />
+            не подключено
+          </span>
         </div>
 
-        <div class="text-sm">
-          Игроков: {{ players.length }}
-        </div>
+        <h1 class="break-words font-display text-3xl leading-tight sm:text-4xl">
+          {{ roomDisplayName || '...' }}
+        </h1>
 
-        <div v-if="isVoting" class="text-sm">
-          Проголосовало: {{ votedCount }} из {{ players.length }}
+        <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:text-sm">
+          <span class="inline-flex items-center gap-2 rounded-full border border-border/70 bg-card/60 px-3 py-1.5">
+            <span class="size-1.5 rounded-full" :class="isVoting ? 'bg-primary' : 'bg-success'" />
+            {{ isVoting ? 'Голосование' : 'Результаты' }}
+          </span>
+          <span class="rounded-full border border-border/70 bg-card/60 px-3 py-1.5">
+            Игроков: {{ players.length }}
+          </span>
+          <span v-if="isVoting" class="rounded-full border border-border/70 bg-card/60 px-3 py-1.5">
+            Проголосовало: {{ votedCount }} из {{ players.length }}
+          </span>
         </div>
+      </div>
 
+      <div class="flex flex-wrap items-center gap-2">
+        <div
+          v-if="isVoting"
+          class="flex items-center gap-2 rounded-full border border-border/70 bg-card/60 px-3 py-1.5 text-xs text-muted-foreground"
+        >
+          <span class="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
+            <span
+              class="block h-full rounded-full bg-primary transition-all duration-300"
+              :style="{ width: `${progressPercent}%` }"
+            />
+          </span>
+          {{ progressPercent }}%
+        </div>
         <Button
           v-if="currentRoomId"
           variant="outline"
           size="sm"
+          class="rounded-full"
           @click="copyInviteLink"
         >
           {{ copied ? 'Ссылка скопирована' : 'Скопировать ссылку' }}
         </Button>
-
-        <div v-if="errorMessage" class="text-red-600 text-sm">
-          {{ errorMessage }}
-        </div>
-        <div v-if="actionError" class="text-red-600 text-sm">
-          {{ actionError }}
-        </div>
       </div>
     </div>
 
     <div
-      class="grid mx-auto w-[800px] max-w-full h-[624px]
-              grid-cols-[100px_1fr_1fr_1fr_100px]
-              grid-rows-[100px_1fr_1fr_1fr_100px]
-              gap-2 relative"
+      v-if="errorMessage || actionError"
+      class="mb-5 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
     >
-      <template v-for="(player, index) in players" :key="player.id">
-        <div class="slot" :class="getPositionByIndex(index)">
-          <PlayerCard
-            :value="player.vote"
-            :has-voted="player.has_voted || false"
-            :player-name="player.name"
-            :is-revealed="isRevealed"
-            :online="player.online"
-          />
-        </div>
-      </template>
+      {{ errorMessage || actionError }}
+    </div>
 
-      <div class="col-start-2 col-end-5 row-start-2 row-end-5 rounded-2xl p-8">
-        <div class="bg-foreground/5 flex flex-col gap-4 border-2 border-border p-8 rounded-xl items-center justify-center h-full">
-          <div class="text-center mb-4">
-            <div class="text-lg font-semibold mb-2">
-              {{ isVoting ? 'Выберите карту' : 'Результаты голосования' }}
-            </div>
+    <div class="relative mx-auto w-full max-w-[820px]">
+      <div class="pointer-events-none absolute -inset-3 z-0 rounded-[2.4rem] bg-gradient-to-br from-primary/10 via-transparent to-chart-3/20 blur-2xl" />
+
+      <div
+        class="relative z-10 grid h-[560px] w-full grid-cols-[72px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_72px] grid-rows-[100px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_100px] gap-2 rounded-[2rem] border border-primary/15 bg-gradient-to-br from-secondary/55 via-card/70 to-accent/35 p-3 shadow-[0_35px_90px_-45px_rgba(70,35,20,0.55)] sm:grid-cols-[100px_1fr_1fr_1fr_100px]"
+      >
+        <template v-for="(player, index) in players" :key="player.id">
+          <div class="slot relative z-10" :class="getPositionByIndex(index)">
+            <PlayerCard
+              :value="player.vote"
+              :has-voted="player.has_voted || false"
+              :player-name="player.name"
+              :is-revealed="isRevealed"
+              :online="player.online"
+            />
           </div>
+        </template>
 
-          <Button
-            @click="handleMainButtonClick"
-            size="lg"
-            :disabled="isBusy || !currentRoomId"
-          >
-            {{ mainButtonText }}
-          </Button>
+        <div class="col-start-2 col-end-5 row-start-2 row-end-5 rounded-[1.75rem] border border-border/60 bg-card/55 p-3 shadow-inner backdrop-blur-sm sm:p-5">
+          <div class="flex h-full flex-col items-center justify-center gap-4 rounded-[1.35rem] border border-dashed border-primary/20 bg-background/25 p-5 text-center">
+            <span class="rounded-full border border-primary/15 bg-primary/10 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.16em] text-primary">
+              {{ isVoting ? 'Раунд идёт' : 'Карты раскрыты' }}
+            </span>
 
-          <div v-if="isJoining" class="text-sm text-gray-500">
-            Подключаемся к комнате...
+            <div class="space-y-2">
+              <p class="font-display text-2xl sm:text-3xl">
+                {{ isVoting ? 'Выберите карту' : 'Результаты' }}
+              </p>
+              <p class="max-w-xs text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                {{ isVoting ? 'Голос виден только вам до раскрытия' : 'Обсудите оценки и начните новый раунд' }}
+              </p>
+            </div>
+
+            <Button
+              @click="handleMainButtonClick"
+              size="lg"
+              class="min-w-44"
+              :disabled="isBusy || !currentRoomId"
+            >
+              {{ mainButtonText }}
+            </Button>
+
+            <div v-if="isJoining" class="text-xs text-muted-foreground">
+              Подключаемся к комнате...
+            </div>
           </div>
         </div>
       </div>
     </div>
 
-    <div v-if="preset.length > 0 && isVoting" class="flex flex-wrap gap-3 justify-center mt-8">
-      <PokerCard
-        v-for="(card, index) in preset"
-        :key="`${card}-${index}`"
-        :value="card"
-        :is-active="index === selectedCardIndex"
-        :class="{ 'opacity-60': isSubmittingVote }"
-        @click="chooseCard(card)"
-        class="cursor-pointer transition-transform hover:scale-105"
-      />
+    <div class="mt-7 flex min-h-[9.5rem] flex-col items-center gap-3">
+      <p class="text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+        Ваша карта
+      </p>
+      <div class="flex flex-wrap justify-center gap-2 sm:gap-3">
+        <PokerCard
+          v-for="(card, index) in preset"
+          :key="`${card}-${index}`"
+          :value="card"
+          :is-active="index === selectedCardIndex"
+          variant="hand"
+          size="md"
+          :class="
+            !isVoting
+              ? 'cursor-default opacity-70'
+              : isSubmittingVote
+                ? 'cursor-wait opacity-60'
+                : 'cursor-pointer hover:-translate-y-1.5 hover:border-primary/50 hover:shadow-[0_16px_28px_-16px_rgba(83,49,35,0.6)]'
+          "
+          @click="chooseCard(card)"
+        />
+      </div>
     </div>
 
     <PlayerLoginModal />

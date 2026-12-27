@@ -11,6 +11,8 @@
     "typecheck": "vue-tsc -b"
   },
   "dependencies": {
+    "@fontsource-variable/golos-text": "^6.0.0",
+    "@fontsource-variable/unbounded": "^6.0.1",
     "@tailwindcss/vite": "^4.1.17",
     "@vueuse/core": "^14.1.0",
     "axios": "^1.13.2",

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { PokerCard } from "@/components/ui/poker-card";
-import { computed } from "vue";
 
 const props = withDefaults(
   defineProps<{
@@ -14,30 +13,38 @@ const props = withDefaults(
     online: true,
   },
 );
-
-const showPlayerVote = computed(() => {
-  return props.isRevealed === true;
-});
 </script>
 
 <template>
-  <div class="flex flex-col gap-2 items-center" :class="{ 'opacity-50': !online }">
+  <div class="flex flex-col items-center gap-2 transition-opacity" :class="{ 'opacity-55': !props.online }">
     <div class="relative">
-      <PokerCard :value="showPlayerVote ? value : ''" />
-      <span
-        v-if="hasVoted && !showPlayerVote"
-        class="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-green-500"
+      <PokerCard
+        :value="props.value"
+        :variant="props.isRevealed ? 'revealed' : 'hidden'"
+        size="md"
       />
+      <span
+        v-if="props.hasVoted && !props.isRevealed"
+        class="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full border-2 border-background bg-success text-[10px] font-bold text-success-foreground shadow-sm"
+        aria-label="Голос учтён"
+      >
+        ✓
+      </span>
+      <span
+        v-if="!props.online"
+        class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border/70 bg-card/95 px-2 py-0.5 text-[10px] font-medium text-muted-foreground shadow-sm"
+      >
+        offline
+      </span>
     </div>
-    <p
-      v-if="playerName"
-      class="text-xl text-center flex items-center gap-1"
-      :class="{
-        'text-chart-2': hasVoted,
-      }"
-    >
-      <span>{{ playerName }}</span>
-      <span v-if="!online" class="text-xs text-muted-foreground">offline</span>
-    </p>
+
+    <div class="flex max-w-28 items-center gap-1.5 rounded-full border border-border/70 bg-card/75 px-2.5 py-1 shadow-sm backdrop-blur-sm">
+      <span
+        class="size-1.5 shrink-0 rounded-full"
+        :class="props.online ? 'bg-success' : 'bg-muted-foreground/50'"
+        aria-hidden="true"
+      />
+      <span class="truncate text-xs font-medium sm:text-sm">{{ props.playerName }}</span>
+    </div>
   </div>
 </template>

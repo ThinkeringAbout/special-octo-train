@@ -35,22 +35,31 @@
 
 <template>
   <Dialog :open="isOpen">
-    <DialogContent class="sm:max-w-[400px]">
+    <DialogContent class="rounded-2xl border-border/80 bg-card/95 shadow-2xl sm:max-w-[420px]">
       <DialogHeader>
-        <DialogTitle>Введите ваше имя</DialogTitle>
+        <DialogTitle class="font-display text-xl">Введите ваше имя</DialogTitle>
+        <p class="text-sm text-muted-foreground">
+          Так вас увидят другие игроки в комнате.
+        </p>
       </DialogHeader>
-      <div class="py-4 grid gap-2">
+      <div class="grid gap-2 py-3">
         <Input
           v-model="playerName"
           placeholder="Имя игрока"
           @keyup.enter="save"
           autofocus
         />
-        <p v-if="errorMessage" class="text-sm text-destructive">{{ errorMessage }}</p>
+        <p
+          v-if="errorMessage"
+          class="rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
+          {{ errorMessage }}
+        </p>
       </div>
       <DialogFooter>
         <Button
           @click="save"
+          class="w-full sm:w-auto"
           :disabled="!playerName.trim()"
         >
           Сохранить

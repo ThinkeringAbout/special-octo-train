@@ -82,24 +82,40 @@ const onOpenChange = (state: boolean) => {
         Создать свой пресет
       </Button>
     </DialogTrigger>
-    <DialogContent class="sm:max-w-[800px]">
+    <DialogContent class="rounded-2xl border-border/80 bg-card/95 shadow-2xl sm:max-w-[760px]">
       <DialogHeader>
-        <DialogTitle>Новый пресет</DialogTitle>
+        <DialogTitle class="font-display text-xl">Новый пресет</DialogTitle>
         <DialogDescription>
           От 2 до 20 значений через запятую, каждое до 8 символов
         </DialogDescription>
       </DialogHeader>
       <div class="grid gap-4">
-        <Input required v-model="customPresetName" placeholder="Название пресета" />
-        <Input required v-model="customPresetModel" placeholder="1,2,3,4,5..." />
-        <p v-if="presetError" class="text-sm text-destructive">{{ presetError }}</p>
-        <p class="text-xl">Превью карточек</p>
-        <div class="overflow-auto">
-          <div v-if="customPresetValue && customPresetValue.value.length" class="flex gap-2 pb-4">
+        <label class="grid gap-2">
+          <span class="text-sm font-medium">Название</span>
+          <Input required v-model="customPresetName" placeholder="Например, «Моя колода»" />
+        </label>
+        <label class="grid gap-2">
+          <span class="text-sm font-medium">Значения карт</span>
+          <Input required v-model="customPresetModel" placeholder="1, 2, 3, 5, 8, 13" />
+        </label>
+        <p
+          v-if="presetError"
+          class="rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
+          {{ presetError }}
+        </p>
+        <div class="rounded-2xl border border-border/60 bg-background/40 p-4">
+          <p class="mb-3 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+            Превью карточек
+          </p>
+          <div v-if="customPresetValue && customPresetValue.value.length" class="flex flex-wrap gap-2">
             <template v-for="card in customPresetValue.value" :key="card">
-              <PokerCard :value="card" />
+              <PokerCard :value="card" size="sm" class="pointer-events-none" />
             </template>
           </div>
+          <p v-else class="text-sm text-muted-foreground">
+            Введите значения, чтобы увидеть карты.
+          </p>
         </div>
       </div>
       <DialogFooter>

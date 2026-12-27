@@ -375,6 +375,20 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@fontsource-variable/golos-text@npm:^6.0.0":
+  version: 6.0.0
+  resolution: "@fontsource-variable/golos-text@npm:6.0.0"
+  checksum: 10c0/bd61a0d01bbd3be3793f94f0fb8fcd98ba88e10e5eb165252e2fe9758ec4ffca5f452bf81a89b3a0354f3028d2063b6d3c30645696c0f6eaa6d659784f1d0d40
+  languageName: node
+  linkType: hard
+
+"@fontsource-variable/unbounded@npm:^6.0.1":
+  version: 6.0.1
+  resolution: "@fontsource-variable/unbounded@npm:6.0.1"
+  checksum: 10c0/7b77842c2bf859115e61c284672eb7ccf08b31d01b14132fbab8c2974ace5a803efcab0c4941acaf3c0b5b37ddffe5ca3ac948a016ba45b49af0f076ed1061da
+  languageName: node
+  linkType: hard
+
 "@humanfs/core@npm:^0.19.1":
   version: 0.19.1
   resolution: "@humanfs/core@npm:0.19.1"
@@ -2715,6 +2729,8 @@ __metadata:
   resolution: "poker-vue@workspace:."
   dependencies:
     "@eslint/js": "npm:^9.39.1"
+    "@fontsource-variable/golos-text": "npm:^6.0.0"
+    "@fontsource-variable/unbounded": "npm:^6.0.1"
     "@iconify-json/radix-icons": "npm:^1.2.5"
     "@iconify/vue": "npm:^5.0.0"
     "@tailwindcss/vite": "npm:^4.1.17"
